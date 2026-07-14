@@ -34,5 +34,5 @@ runs:
       for tag in ${TAGS}; do
         images+="${tag}@${DIGEST} "
       done
-      cosign sign --yes --key env://COSIGN_PRIVATE_KEY ${images}
+      cosign sign --yes --key env://COSIGN_PRIVATE_KEY -a "repository=${GITHUB_REPOSITORY}" ${images}
     shell: bash
