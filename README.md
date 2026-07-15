@@ -1,3 +1,5 @@
+I WANT TO MERGE
+
 # cosign-sign-push-action
 
 ## About
