@@ -30,9 +30,33 @@ runs:
       COSIGN_PASSWORD: ${{ inputs.cosign-password }}
       DIGEST: ${{ inputs.image-digest }}
     run: |
-      images=""
-      for tag in ${TAGS}; do
-        images+="${tag}@${DIGEST} "
+      # TAGS accepts whitespace-separated image references, including multiple lines.
+      set -f
+      set -- $TAGS
+      if (( $# == 0 )); then
+        echo "image-tags must contain at least one image tag" >&2
+        exit 1
+      fi
+
+      errors=$(mktemp)
+      trap 'rm -f "$errors"' EXIT
+      rekor_retry_error='POST https://rekor\.sigstore\.dev/api/v1/log/entries giving up after [1-9][0-9]* attempt\(s\)$'
+
+      for tag in "$@"; do
+        for attempt in 1 2 3; do
+          status=0
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY -a "repository=${GITHUB_REPOSITORY}" "${tag}@${DIGEST}" 2>"$errors" || status=$?
+          cat "$errors" >&2
+          if (( status == 0 )); then
+            break
+          fi
+          if (( attempt == 3 )) || ! grep -Eq "$rekor_retry_error" "$errors"; then
+            exit "$status"
+          fi
+
+          delay=$((15 * attempt + RANDOM % 10))
+          echo "Rekor upload failed for ${tag}@${DIGEST}. Retrying in ${delay}s (attempt $((attempt + 1))/3)." >&2
+          sleep "$delay"
+        done
       done
-      cosign sign --yes --key env://COSIGN_PRIVATE_KEY -a "repository=${GITHUB_REPOSITORY}" ${images}
     shell: bash
